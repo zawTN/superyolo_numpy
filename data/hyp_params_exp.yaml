@@ -1,0 +1,49 @@
+# Hyperparameters for VOC fine-tuning
+# Command used:
+# python train.py --batch 64 --weights yolov5m.pt --data voc.yaml --img 512 --epochs 50
+# See tutorials for hyperparameter evolution https://github.com/ultralytics/yolov5#tutorials
+
+# Hyperparameter Evolution Results
+# Generations: 306
+#                   P         R     mAP.5 mAP.5:.95       box       obj       cls
+# Metrics:        0.6     0.936     0.896     0.684    0.0115   0.00805   0.00146
+
+# ----------------- Optimizer Parameters -----------------
+lr0: 0.001          # Initial learning rate (SGD/Adam). Controls the step size at the start of training.
+lrf: 0.12             # Final learning rate (lr0 * lrf). Lower values mean stronger decay over epochs.
+momentum: 0.843       # Momentum for SGD/Adam. Helps smooth updates and avoid local minima.
+weight_decay: 0.00036 # L2 regularization factor to prevent overfitting by penalizing large weights.
+
+# ----------------- Warmup Parameters -----------------
+warmup_epochs: 2.0    # Number of epochs to gradually increase the learning rate from 0 to lr0.
+warmup_momentum: 0.5  # Initial momentum during warmup phase (increases to momentum value after warmup).
+warmup_bias_lr: 0.05  # Initial learning rate for bias parameters during warmup.
+
+# ----------------- Loss Weights -----------------
+# Ltotal​=box⋅Lbox ​+obj⋅Lobj ​+ cls⋅Lcls​
+box: 0.0296           # Weight for bounding box loss
+cls: 0.243            # Overall weight for classification loss
+cls_pw: 0.631         # cls BCELoss positive_weight :Positive-class weight inside classification loss (balances positives/negatives): Lcls=BCE(cls_pw)
+obj: 0.301            # Overall weight for objectness loss 
+obj_pw: 0.911         # obj BCELoss positive_weight :Positive-object weight inside objectness loss (balances objects/background): Lobj=BCE(obj_pw)
+iou_t: 0.2            # IoU threshold for assigning predictions to targets
+anchor_t: 2.91        # Anchor matching threshold for targets
+# anchors: 3.63       # Optional anchor multiplier
+fl_gamma: 0.0         # Focal loss gamma (0 disables focal loss)
+
+
+
+# ----------------- Data Augmentation Parameters -----------------
+hsv_h: 0.0138         # HSV hue augmentation fraction. Small random color shift in hue.
+hsv_s: 0.664          # HSV saturation augmentation fraction. Controls color vividness.
+hsv_v: 0.464          # HSV value augmentation fraction. Controls brightness change.
+degrees: 0.373        # Random image rotation in degrees.
+translate: 0.245      # Random image translation (fraction of image size).
+scale: 0.898          # Random image scaling factor (zoom in/out).
+shear: 0.602          # Random image shear angle.
+perspective: 0.0      # Random perspective warping. 0 = none.
+flipud: 0             # Probability of flipping the image vertically (up-down).
+fliplr: 0.5           # Probability of flipping the image horizontally (left-right).
+mosaic: 1.0           # Probability of applying Mosaic augmentation (combines 4 images into one).
+mixup: 0              # Probability of applying MixUp augmentation (overlaying images).
+

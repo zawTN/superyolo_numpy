@@ -1,0 +1,34 @@
+# Hyperparameters for numpy arrays training (no augmentation)
+lr0: 0.001          # Initial learning rate
+lrf: 0.12           # Final learning rate (lr0 * lrf)
+momentum: 0.843     # Momentum for SGD/Adam
+weight_decay: 0.00036 # L2 regularization
+
+# Warmup Parameters
+warmup_epochs: 2.0    # Number of warmup epochs
+warmup_momentum: 0.5  # Initial momentum during warmup
+warmup_bias_lr: 0.05  # Initial learning rate for bias parameters
+
+# Loss Weights
+box: 0.0296           # Weight for bounding box loss
+cls: 0.243            # Weight for classification loss
+cls_pw: 0.631         # Classification positive weight
+obj: 0.301            # Weight for objectness loss 
+obj_pw: 0.911         # Objectness positive weight
+iou_t: 0.2            # IoU threshold
+anchor_t: 2.91        # Anchor matching threshold
+
+# Data Augmentation Parameters - DISABLED for numpy arrays
+fl_gamma: 0.0  # focal loss gamma (efficientDet default gamma=1.5)
+hsv_h: 0.0           # No HSV augmentation
+hsv_s: 0.0           # No HSV augmentation  
+hsv_v: 0.0           # No HSV augmentation
+degrees: 0.0         # No rotation
+translate: 0.0       # No translation
+scale: 0.0           # No scaling
+shear: 0.0           # No shear
+perspective: 0.0     # No perspective
+flipud: 0.0          # No vertical flip
+fliplr: 0.0          # No horizontal flip
+mosaic: 0.0          # No mosaic augmentation
+mixup: 0.0           # No mixup

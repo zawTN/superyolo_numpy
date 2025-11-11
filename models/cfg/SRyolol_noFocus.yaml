@@ -1,6 +1,6 @@
 #20210518 zjq
 # parameters
-nc: 8  # number of classes
+nc: 1 # number of classes
 depth_multiple: 1.0  # model depth multiple
 width_multiple: 1.0  # layer channel multiple
 

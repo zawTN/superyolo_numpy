@@ -10,9 +10,9 @@ import yaml
 from tqdm import tqdm
 
 from models.experimental import attempt_load
-from utils.datasets import create_dataloader, create_dataloader_sr
+from utils.datasets_numpy import create_numpy_dataloader  # CHANGED: Import numpy dataloader
 from utils.general import coco80_to_coco91_class, check_dataset, check_file, check_img_size, check_requirements, \
-    box_iou, non_max_suppression,weighted_boxes, scale_coords, xyxy2xywh, xywh2xyxy, set_logging, increment_path, colorstr
+    box_iou, non_max_suppression, weighted_boxes, scale_coords, xyxy2xywh, xywh2xyxy, set_logging, increment_path, colorstr
 from utils.metrics import ap_per_class, ConfusionMatrix
 from utils.plots import plot_images, output_to_target, plot_study_txt
 from utils.torch_utils import select_device, time_synchronized
@@ -20,6 +20,7 @@ from utils.torch_utils import select_device, time_synchronized
 from torchvision import transforms
 from PIL import Image
 unloader = transforms.ToPILImage()
+
 def tensor_to_PIL(tensor):
     image = tensor.cpu().clone()
     image = image.squeeze(0)
@@ -31,8 +32,8 @@ def test(data,
          weights=None,
          batch_size=32,
          imgsz=640,
-         input_mode = None,
-         conf_thres=0.001,
+         input_mode=None,
+         conf_thres=0.2,
          iou_thres=0.6,  # for NMS
          save_json=False,
          single_cls=False,
@@ -63,53 +64,32 @@ def test(data,
 
         # Load model
         model = attempt_load(weights, map_location=device)  # load FP32 model
-        #zjq
-        # print(model)
         print(model.yaml_file)
-        # import thop
-        # input_image_size = opt.img_size
-        # input_image = torch.randn(1, 3, input_image_size, input_image_size).to(device)
-        # flops, params = thop.profile(model, inputs=(input_image,input_image,input_mode), verbose=False)
-        # print('Params: %.4fM'%(params/1e6))
-        # print('FLOPs: %.2fG'%(flops/1e9))
-        # model=torch.jit.trace(model,(input_image,input_image)).eval()
-        #print(model)
-        #print('Layers: %.0f'%(len(list(model.modules()))))
+        
         gs = max(int(model.stride.max()), 32)  # grid size (max stride)
         imgsz = check_img_size(imgsz, s=gs)  # check img_size
-
-        # Multi-GPU disabled, incompatible with .half() https://github.com/ultralytics/yolov5/issues/99
-        # if device.type != 'cpu' and torch.cuda.device_count() > 1:
-        #     model = nn.DataParallel(model)
-
-    # Half
-    # half = device.type != 'cpu'  # half precision only supported on CUDA
-    # if half:
-    #     model.half()
 
     # Configure
     model.eval()
 
-    # print(model)
     if isinstance(data, str):
         is_coco = data.endswith('coco.yaml')
         with open(data) as f:
             data = yaml.load(f, Loader=yaml.SafeLoader)
     check_dataset(data)  # check
     nc = 1 if single_cls else int(data['nc'])  # number of classes
-    iouv = torch.linspace(0.5, 0.95, 10).to(device)  # iou vector for mAP@0.5:0.95 zjq
+    iouv = torch.linspace(0.5, 0.95, 10).to(device)  # iou vector for mAP@0.5:0.95
     niou = iouv.numel()
 
     # Logging
     log_imgs = 0
     if wandb_logger and wandb_logger.wandb:
         log_imgs = min(wandb_logger.log_imgs, 100)
-    # Dataloader
+        
+    # Dataloader - CHANGED: Use numpy dataloader
     if not training:
-        # if device.type != 'cpu': #zjq zhushi
-        #     model(torch.zeros(1, 3, imgsz, imgsz).to(device).type_as(next(model.parameters())))  # run once
-        task = opt.task if opt.task in ('train', 'val', 'test') else 'val'  # path to train/val/test images
-        dataloader = create_dataloader_sr(data[task], imgsz, batch_size, gs, opt, pad=0.5, rect=True,
+        task = opt.task if opt.task in ('train', 'val', 'test') else 'val'
+        dataloader = create_numpy_dataloader(data[task], imgsz, batch_size, gs, opt, pad=0.5, rect=True,
                             prefix=colorstr(f'{task}: '))[0]
 
     seen = 0
@@ -120,13 +100,11 @@ def test(data,
     p, r, f1, mp, mr, map50, map, t0, t1 = 0., 0., 0., 0., 0., 0., 0., 0., 0.
     loss = torch.zeros(3, device=device)
     jdict, stats, ap, ap_class, wandb_images = [], [], [], [], []
-    for batch_i, (img, ir, targets, paths, shapes) in enumerate(tqdm(dataloader, desc=s)): #zjq
-        img = img.to(device, non_blocking=True).float()
-        # img = img.half() if half else img.float()  # uint8 to fp16/32
-        img /= 255.0  # 0 - 255 to 0.0 - 1.0
-        ir = ir.to(device, non_blocking=True).float()
-        # ir = ir.half() if half else ir.float()  # uint8 to fp16/32
-        ir /= 255.0  # 0 - 255 to 0.0 - 1.0
+    
+    for batch_i, (img, ir, targets, paths, shapes) in enumerate(tqdm(dataloader, desc=s)):
+        # CHANGED: No normalization needed for numpy arrays (already 0-1)
+        img = img.to(device, non_blocking=True).float()  # Already in [0,1] range
+        ir = ir.to(device, non_blocking=True).float()    # Already in [0,1] range
         targets = targets.to(device)
         nb, _, height, width = img.shape  # batch size, channels, height, width
 
@@ -134,9 +112,9 @@ def test(data,
             # Run model
             t = time_synchronized()
             try:
-                out, train_out = model(img,ir,input_mode=input_mode) #zjq inference and training outputs
+                out, train_out = model(img, ir, input_mode=input_mode)  # inference and training outputs
             except:
-                out, train_out,_ = model(img,ir,input_mode=input_mode) #zjq inference and training outputs
+                out, train_out, _ = model(img, ir, input_mode=input_mode)  # inference and training outputs
             t0 += time_synchronized() - t
 
             # Compute loss
@@ -145,10 +123,9 @@ def test(data,
 
             # Run NMS
             targets[:, 2:] *= torch.Tensor([width, height, width, height]).to(device)  # to pixels
-            lb = [targets[targets[:, 0] == i, 1:] for i in range(nb)] if save_hybrid else []  # for autolabelling
+            lb = [targets[targets[:, 0] == i, 1:] for i in range(nb)] if save_hybrid else []
             t = time_synchronized()
-            out = non_max_suppression(out, conf_thres=conf_thres, iou_thres=iou_thres, labels=lb, multi_label=True)
-            # out = weighted_boxes(out,image_size=imgsz, conf_thres=conf_thres, iou_thres=iou_thres, labels=lb, multi_label=True)
+            out = non_max_suppression(out, conf_thres=conf_thres, iou_thres=iou_thres, labels=lb, multi_label=False)
             t1 += time_synchronized() - t
 
         # Statistics per image
@@ -178,20 +155,19 @@ def test(data,
                         f.write(('%g ' * len(line)).rstrip() % line + '\n')
 
             # W&B logging - Media Panel Plots
-            if len(wandb_images) < log_imgs and wandb_logger.current_epoch > 0:  # Check for test operation
+            if len(wandb_images) < log_imgs and wandb_logger.current_epoch > 0:
                 if wandb_logger.current_epoch % wandb_logger.bbox_interval == 0:
                     box_data = [{"position": {"minX": xyxy[0], "minY": xyxy[1], "maxX": xyxy[2], "maxY": xyxy[3]},
                                  "class_id": int(cls),
                                  "box_caption": "%s %.3f" % (names[cls], conf),
                                  "scores": {"class_score": conf},
                                  "domain": "pixel"} for *xyxy, conf, cls in pred.tolist()]
-                    boxes = {"predictions": {"box_data": box_data, "class_labels": names}}  # inference-space
+                    boxes = {"predictions": {"box_data": box_data, "class_labels": names}}
                     wandb_images.append(wandb_logger.wandb.Image(img[si], boxes=boxes, caption=path.name))
             wandb_logger.log_training_progress(predn, path, names) if wandb_logger and wandb_logger.wandb_run else None
 
             # Append to pycocotools JSON dictionary
             if save_json:
-                # [{"image_id": 42, "category_id": 18, "bbox": [258.15, 41.29, 348.26, 243.78], "score": 0.236}, ...
                 image_id = int(path.stem) if path.stem.isnumeric() else path.stem
                 box = xyxy2xywh(predn[:, :4])  # xywh
                 box[:, :2] -= box[:, 2:] / 2  # xy center to top-left corner
@@ -238,9 +214,8 @@ def test(data,
             stats.append((correct.cpu(), pred[:, 4].cpu(), pred[:, 5].cpu(), tcls))
 
         # Plot images
-        if plots: #and batch_i < 3: #zjq
+        if plots:
             f = save_dir / f'test_batch{batch_i}_labels.png'  # labels
-            # f = '/home/data/zhangjiaqing/dataset/VEDAI/train_label/'+paths[0].split('/')[-1].replace('_co','_label') #zjq
             if input_mode == 'IR':
                 Thread(target=plot_images, args=(ir, targets, paths, f, names), daemon=True).start()
             else:
@@ -250,6 +225,7 @@ def test(data,
                 Thread(target=plot_images, args=(ir, output_to_target(out), paths, f, names), daemon=True).start()
             else:
                 Thread(target=plot_images, args=(img, output_to_target(out), paths, f, names), daemon=True).start()
+
     # Compute statistics
     stats = [np.concatenate(x, 0) for x in zip(*stats)]  # to numpy
     if len(stats) and stats[0].any():
@@ -263,42 +239,38 @@ def test(data,
     # Print results
     pf = '%20s' + '%12i' * 2 + '%12.4g' * 4  # print format
     print(pf % ('all', seen, nt.sum(), mp, mr, map50, map))
-    # with open("trying.txt", 'a+') as f:
-    #     f.write((pf % ('all', seen, nt.sum(), mp, mr, map50, map)) + '\n')  # append metrics, val_loss
 
     import xlsxwriter
-    workbook = xlsxwriter.Workbook('hello.xlsx') # 建立文件
-    worksheet = workbook.add_worksheet() # 建立sheet， 可以work.add_worksheet('employee')来指定sheet名，但中文名会报UnicodeDecodeErro的错误
-    worksheet.write(0,0, 'all') # 向A1写入
-    worksheet.write(0,1, seen) # 向A1写入
-    worksheet.write(0,2,nt.sum())#向第二行第二例写入guoshun
+    workbook = xlsxwriter.Workbook('hello.xlsx')
+    worksheet = workbook.add_worksheet()
+    worksheet.write(0,0, 'all')
+    worksheet.write(0,1, seen)
+    worksheet.write(0,2,nt.sum())
     worksheet.write(0,3,mp*100)
     worksheet.write(0,4,mr*100)
     worksheet.write(0,5,map50*100)
     worksheet.write(0,6,map*100)
-    
-
 
     # Print results per class
     if (verbose or (nc < 50 and not training)) and nc > 1 and len(stats):
         for i, c in enumerate(ap_class):
             print(pf % (names[c], seen, nt[c], p[i], r[i], ap50[i], ap[i]))
-            # with open("trying.txt", 'a+') as f:
-            #     f.write((pf % (names[c], seen, nt[c], p[i], r[i], ap50[i], ap[i])) + '\n')  # append metrics, val_loss
-            worksheet.write(i+1,0, names[c]) # 向A1写入
-            worksheet.write(i+1,1, seen) # 向A1写入
-            worksheet.write(i+1,2,nt[c])#向第二行第二例写入
+            worksheet.write(i+1,0, names[c])
+            worksheet.write(i+1,1, seen)
+            worksheet.write(i+1,2,nt[c])
             worksheet.write(i+1,3,p[i]*100)
             worksheet.write(i+1,4,r[i]*100)
             worksheet.write(i+1,5,ap50[i]*100)
             worksheet.write(i+1,6,ap[i]*100)
         workbook.close()
         with open("trying.txt", 'a+') as f:
-            f.write('\n')  # append metrics, val_loss
+            f.write('\n')
+
     # Print speeds
     t = tuple(x / seen * 1E3 for x in (t0, t1, t0 + t1)) + (imgsz, imgsz, batch_size)  # tuple
     if not training:
         print('Speed: %.3f/%.3f/%.3f ms inference/NMS/total per %gx%g image at batch-size %g' % t)
+
     # Plots
     if plots:
         confusion_matrix.plot(save_dir=save_dir, names=list(names.values()))
@@ -352,9 +324,9 @@ if __name__ == '__main__':
     parser.add_argument('--img-size', type=int, default=512, help='inference size (pixels)')
     parser.add_argument('--input_mode', type=str, default='RGB+IR') #RGB IR RGB+IR RGB+IR+fusion
     parser.add_argument('--conf-thres', type=float, default=0.001, help='object confidence threshold')
-    parser.add_argument('--iou-thres', type=float, default=0.6, help='IOU threshold for NMS')
+    parser.add_argument('--iou-thres', type=float, default=0.5, help='IOU threshold for NMS')
     parser.add_argument('--task', default='val', help='train, val, test, speed or study')
-    parser.add_argument('--device', default='1', help='cuda device, i.e. 0 or 0,1,2,3 or cpu')
+    parser.add_argument('--device', default='0', help='cuda device, i.e. 0 or 0,1,2,3 or cpu')
     parser.add_argument('--single-cls', action='store_true', help='treat as single-class dataset')
     parser.add_argument('--augment', action='store_true', help='augmented inference')
     parser.add_argument('--verbose', action='store_true', help='report mAP by class')
@@ -370,7 +342,8 @@ if __name__ == '__main__':
     opt.data = check_file(opt.data)  # check file
     print(opt)
     check_requirements()
-    if opt.task in ('train', 'val', 'test'):  # run normally
+    
+    if opt.task in ('train', 'val', 'test'):
         test(opt.data,
             opt.weights,
             opt.batch_size,
@@ -387,12 +360,11 @@ if __name__ == '__main__':
             save_conf=opt.save_conf,
             )
 
-    elif opt.task == 'speed':  # speed benchmarks
+    elif opt.task == 'speed':
         for w in opt.weights:
             test(opt.data, w, opt.batch_size, opt.img_size, 0.25, 0.45, save_json=False, plots=False)
 
-    elif opt.task == 'study':  # run over a range of settings and save/plot
-        # python test.py --task study --data coco.yaml --iou 0.7 --weights yolov5s.pt yolov5m.pt yolov5l.pt yolov5x.pt
+    elif opt.task == 'study':
         x = list(range(256, 1536 + 128, 128))  # x axis (image sizes)
         for w in opt.weights:
             f = f'study_{Path(opt.data).stem}_{Path(w).stem}.txt'  # filename to save to

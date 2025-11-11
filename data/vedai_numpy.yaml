@@ -1,0 +1,9 @@
+train: /home/y0zoua01/Workspace/SuperYOLO/dataset/VEDAI_numpy/fold01_write_numpy.txt
+test: /home/y0zoua01/Workspace/SuperYOLO/dataset/VEDAI_numpy/fold01_write_numpy_test.txt
+val: /home/y0zoua01/Workspace/SuperYOLO/dataset/VEDAI_numpy/fold01_write_numpy_test.txt
+
+# number of classes
+nc: 8
+
+# class names
+names: ['car', 'pickup', 'camping','truck', 'other', 'tractor', 'boat', 'van']

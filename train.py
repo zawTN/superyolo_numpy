@@ -34,7 +34,7 @@ from utils.general import labels_to_class_weights, increment_path, labels_to_ima
     check_requirements, print_mutation, set_logging, one_cycle, colorstr
 from utils.google_utils import attempt_download
 from utils.loss import ComputeLoss
-from utils.plots import plot_images, plot_labels, plot_results, plot_evolution,plot_lr_scheduler
+from utils.plots import plot_images, plot_labels, plot_results ,plot_results_overlay, plot_evolution,plot_lr_scheduler
 from utils.torch_utils import ModelEMA, select_device, intersect_dicts, torch_distributed_zero_first, is_parallel
 from utils.wandb_logging.wandb_utils import WandbLogger, check_wandb_resume
 # from optimizer import build_optimizer
@@ -205,7 +205,7 @@ def train(hyp, opt, device, tb_writer=None):
     # Trainloader
     #if not opt.super and not opt.super_attention:
     # if not opt.data.endswith('SRvedai.yaml'):
-    if opt.data.endswith('vedai.yaml') or opt.data.endswith('SRvedai.yaml'):
+    if opt.data.endswith('kaist_data.yaml') or opt.data.endswith('SRvedai.yaml'):
         from utils.datasets import create_dataloader_sr as create_dataloader
     else:
         from utils.datasets_single import create_dataloader
@@ -476,7 +476,8 @@ def train(hyp, opt, device, tb_writer=None):
                                                  plots=plots and final_epoch,
                                                  wandb_logger=wandb_logger,
                                                  compute_loss=compute_loss,
-                                                 is_coco=is_coco)
+                                                 is_coco=is_coco,
+                                                 save_json=True)
 
             # Write
             with open(results_file, 'a') as f:
@@ -534,7 +535,7 @@ def train(hyp, opt, device, tb_writer=None):
     if rank in [-1, 0]:
         # Plots
         if plots:
-            plot_results(save_dir=save_dir)  # save as results.png
+            plot_results()  # save as results.png
             if wandb_logger.wandb:
                 files = ['results.png', 'confusion_matrix.png', *[f'{x}_curve.png' for x in ('F1', 'PR', 'P', 'R')]]
                 wandb_logger.log({"Results": [wandb_logger.wandb.Image(str(save_dir / f), caption=f) for f in files
@@ -546,8 +547,8 @@ def train(hyp, opt, device, tb_writer=None):
                 results, _, _ = test.test(opt.data,
                                           batch_size=batch_size * 2,
                                           imgsz=imgsz_test,
-                                          conf_thres=0.001,
-                                          iou_thres=0.7,
+                                          conf_thres=0.08,
+                                          iou_thres=0.3,
                                           model=attempt_load(m, device).half(),
                                           single_cls=opt.single_cls,
                                           dataloader=testloader,
@@ -588,6 +589,7 @@ if __name__ == '__main__':
     parser.add_argument('--input_mode', type=str,default='RGB+IR+MF',help ='RGB IR RGB+IR(pixel-level fusion) RGB+IR+fusion(feature-level fusion)')
     parser.add_argument('--batch-size', type=int, default=2, help='total batch size for all GPUs')
     parser.add_argument('--train_img_size', type=int,default=1024, help='train image sizes,if use SR,please set 1024')
+    parser.add_argument('--save-json' , action='store_true', help='save coco  predictions')
     parser.add_argument('--test_img_size', type=int, default=512, help='test image sizes')
     parser.add_argument('--hr_input', default=True,action='store_true', help='high resolution input(1024*1024)') #if use SR,please set True
     parser.add_argument('--rect', action='store_true', help='rectangular training')
